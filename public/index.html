@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>掌鹿科技工作台</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://unpkg.com/element-plus"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      background: #f5f7fa;
+      min-height: 100vh;
+    }
+    .app-container { display: flex; min-height: 100vh; }
+
+    /* 侧边栏 */
+    .sidebar {
+      width: 200px;
+      background: #1d1e2c;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 0;
+    }
+    .sidebar-title {
+      padding: 0 20px 16px;
+      border-bottom: 1px solid rgba(255,255,255,.1);
+    }
+    .sidebar-title h2 { font-size: 16px; font-weight: 600; color: #e6a23c; }
+    .sidebar-title .sub { font-size: 11px; color: #999; margin-top: 2px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 12px 20px; cursor: pointer;
+      color: #aaa; font-size: 14px;
+      border-left: 3px solid transparent;
+      transition: all .15s;
+    }
+    .nav-item:hover { background: rgba(255,255,255,.05); color: #ddd; }
+    .nav-item.active {
+      background: rgba(64,158,255,.1);
+      color: #409eff;
+      border-left-color: #409eff;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 16px 20px;
+      font-size: 11px;
+      color: #666;
+      border-top: 1px solid rgba(255,255,255,.1);
+    }
+
+    /* 主内容 */
+    .main { flex: 1; padding: 24px; overflow-y: auto; max-width: 960px; }
+    .page-title { margin-bottom: 16px; }
+    .page-title h3 { font-size: 18px; }
+    .page-title p { font-size: 13px; color: #999; margin-top: 4px; }
+
+    /* 统计卡片 */
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap: 12px; margin-bottom: 20px; }
+    .trend-table { width: 100%; }
+    .trend-table th { background: #f0f2f5; }
+    .mono { font-family: 'SF Mono', 'Fira Code', monospace; }
+    .result-box {
+      background: #f0f9eb;
+      border: 1px solid #e1f3d8;
+      border-radius: 8px;
+      padding: 20px;
+      margin-top: 8px;
+    }
+    .result-box .label { font-size: 13px; color: #999; margin-bottom: 4px; }
+    .result-box .value { font-size: 16px; font-weight: 700; }
+    .result-box .value.key { font-size: 22px; color: #409eff; }
+    .server-card {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px; border-radius: 8px; border: 1px solid #ebeef5;
+      margin-bottom: 8px; background: #fff;
+    }
+    .server-card .left { display: flex; flex-direction: column; gap: 2px; }
+    .server-card .left .label { font-size: 14px; font-weight: 500; }
+    .server-card .left .host { font-size: 12px; color: #999; font-family: monospace; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="app-container">
+    <aside class="sidebar">
+      <div class="sidebar-title">
+        <h2>掌鹿科技</h2>
+        <div class="sub">工作台 v0.1</div>
+      </div>
+      <div class="nav-item" :class="{ active: tab === 'lujian' }" @click="tab = 'lujian'">
+        <span>📋</span><span>鹿鉴</span>
+      </div>
+      <div class="nav-item" :class="{ active: tab === 'meifabao' }" @click="tab = 'meifabao'">
+        <span>💇</span><span>美发宝</span>
+      </div>
+      <div class="nav-item" :class="{ active: tab === 'server' }" @click="tab = 'server'">
+        <span>🖥️</span><span>服务器</span>
+      </div>
+      <div class="sidebar-footer">哈尔滨掌鹿科技有限公司</div>
+    </aside>
+
+    <main class="main">
+      <!-- ====== 鹿鉴看板 ====== -->
+      <template v-if="tab === 'lujian'">
+        <div class="page-title"><h3>鹿鉴运营看板</h3></div>
+
+        <template v-if="!lujianToken">
+          <el-card style="max-width:360px">
+            <el-form label-position="top">
+              <el-form-item label="用户名"><el-input v-model="lujianUser" /></el-form-item>
+              <el-form-item label="密码"><el-input type="password" v-model="lujianPwd" @keyup.enter="loginLujian" /></el-form-item>
+              <el-form-item><el-button type="primary" @click="loginLujian" :loading="lujianLoading">登录</el-button></el-form-item>
+            </el-form>
+            <el-alert v-if="lujianErr" :title="lujianErr" type="error" show-icon :closable="false" />
+          </el-card>
+        </template>
+
+        <template v-else>
+          <div style="margin-bottom:12px">
+            <el-button @click="fetchLujian">刷新</el-button>
+            <el-button @click="lujianToken = ''; lujianData = null">退出</el-button>
+          </div>
+          <div v-if="lujianData" style="display:flex;flex-direction:column;gap:16px">
+            <div class="stat-grid">
+              <el-statistic title="总用户" :value="lujianData.stats.totalUsers" />
+              <el-statistic title="活跃用户" :value="lujianData.stats.activeUsers" />
+              <el-statistic title="审查总数" :value="lujianData.stats.totalReviews" />
+              <el-statistic title="总收入" :value="'¥' + (lujianData.stats.totalRevenue/100).toFixed(2)" />
+            </div>
+            <h4 style="font-size:14px;color:#666">今日数据</h4>
+            <div class="stat-grid">
+              <el-statistic title="新用户" :value="lujianData.today.newUsers" />
+              <el-statistic title="审查数" :value="lujianData.today.reviews" />
+              <el-statistic title="收入" :value="'¥' + (lujianData.today.revenue/100).toFixed(2)" />
+            </div>
+            <h4 style="font-size:14px;color:#666">近7天趋势</h4>
+            <el-table :data="lujianData.trend" class="trend-table" size="small" stripe>
+              <el-table-column prop="date" label="日期" />
+              <el-table-column prop="reviews" label="审查数" />
+              <el-table-column label="收入">
+                <template #default="s"><span>¥{{ (s.row.revenue/100).toFixed(2) }}</span></template>
+              </el-table-column>
+              <el-table-column prop="newUsers" label="新用户" />
+            </el-table>
+          </div>
+          <div v-else-if="lujianLoading" style="color:#999;padding:20px">加载中...</div>
+        </template>
+      </template>
+
+      <!-- ====== 美发宝授权 ====== -->
+      <template v-if="tab === 'meifabao'">
+        <div class="page-title"><h3>美发宝授权码生成器</h3><p>输入客户机器码（12位大写十六进制），生成对应的激活码</p></div>
+        <el-card>
+          <el-form :inline="true">
+            <el-form-item label="机器码">
+              <el-input
+                v-model="meifabaoMid"
+                placeholder="如 E6854C20E283"
+                :maxlength="12"
+                style="width:240px;font-family:monospace"
+                @input="meifabaoMid = meifabaoMid.toUpperCase().replace(/[^A-F0-9]/g,'')"
+                @keyup.enter="genLicense"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="genLicense" :disabled="meifabaoMid.length !== 12">生成激活码</el-button>
+            </el-form-item>
+          </el-form>
+        </el-card>
+        <div v-if="meifabaoResult" class="result-box">
+          <div class="label">机器码</div>
+          <div class="value mono">{{ meifabaoResult.machine_id }}</div>
+          <el-button size="small" style="margin:4px 0 12px" @click="copy(meifabaoResult.machine_id)">复制</el-button>
+          <div class="label">激活码</div>
+          <div class="value key mono">{{ meifabaoResult.license_key }}</div>
+          <el-button size="small" @click="copy(meifabaoResult.license_key)">复制</el-button>
+        </div>
+      </template>
+
+      <!-- ====== 服务器 ====== -->
+      <template v-if="tab === 'server'">
+        <div class="page-title"><h3>服务器状态</h3></div>
+        <div style="margin-bottom:12px">
+          <el-button type="primary" @click="pingAll" :loading="serverLoading">检测全部</el-button>
+        </div>
+        <div v-for="(s, i) in servers" :key="i" class="server-card">
+          <div class="left">
+            <span class="label">{{ s.label }}</span>
+            <span class="host">{{ s.host }}</span>
+          </div>
+          <div>
+            <template v-if="s.result">
+              <el-tag :type="s.result.status === '✅ 正常' || s.result.status === '✅ 连通' ? 'success' : 'danger'">
+                {{ s.result.status }}
+              </el-tag>
+              <div style="font-size:12px;color:#999;margin-top:4px;text-align:right">{{ s.result.time }}</div>
+            </template>
+            <el-tag v-else type="info">待检测</el-tag>
+          </div>
+        </div>
+      </template>
+    </main>
+  </div>
+</div>
+
+<script>
+const { createApp, ref } = Vue;
+
+createApp({
+  setup() {
+    const tab = ref('lujian');
+
+    // 鹿鉴
+    const lujianToken = ref('');
+    const lujianUser = ref('admin');
+    const lujianPwd = ref('');
+    const lujianLoading = ref(false);
+    const lujianErr = ref('');
+    const lujianData = ref(null);
+
+    async function loginLujian() {
+      lujianLoading.value = true; lujianErr.value = '';
+      try {
+        const r = await fetch('/api/lujian/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: lujianUser.value, password: lujianPwd.value }),
+        });
+        const j = await r.json();
+        if (!j.success) { lujianErr.value = j.error || '登录失败'; return; }
+        lujianToken.value = j.data.token;
+        fetchLujian();
+      } catch(e) { lujianErr.value = '网络错误'; }
+      finally { lujianLoading.value = false; }
+    }
+
+    async function fetchLujian() {
+      lujianLoading.value = true;
+      try {
+        const r = await fetch('/api/lujian/dashboard', {
+          headers: { Authorization: 'Bearer ' + lujianToken.value },
+        });
+        const j = await r.json();
+        if (j.success) lujianData.value = j.data;
+      } catch(e) {}
+      finally { lujianLoading.value = false; }
+    }
+
+    // 美发宝
+    const meifabaoMid = ref('');
+    const meifabaoResult = ref(null);
+
+    async function genLicense() {
+      if (meifabaoMid.value.length !== 12) return;
+      const r = await fetch('/api/generate-license', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ machineId: meifabaoMid.value }),
+      });
+      const j = await r.json();
+      if (j.success) meifabaoResult.value = j.data;
+    }
+
+    // 服务器
+    const servers = ref([
+      { host: '81.70.246.183', label: '主服务器（建站）', result: null },
+      { host: 'lujian.zhanglu.tech', label: '鹿鉴 API', result: null },
+      { host: 'zhanglu.tech', label: '企业官网', result: null },
+    ]);
+    const serverLoading = ref(false);
+
+    async function pingAll() {
+      serverLoading.value = true;
+      await Promise.all(servers.value.map(async (s) => {
+        const r = await fetch('/api/ping', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ host: s.host }),
+        });
+        const j = await r.json();
+        s.result = j.success ? j.data : { status: '❌ 异常', time: j.error };
+      }));
+      serverLoading.value = false;
+    }
+
+    function copy(text) {
+      navigator.clipboard.writeText(text);
+      ElementPlus.ElMessage.success('已复制');
+    }
+
+    return { tab, lujianToken, lujianUser, lujianPwd, lujianLoading, lujianErr, lujianData, loginLujian, fetchLujian,
+             meifabaoMid, meifabaoResult, genLicense,
+             servers, serverLoading, pingAll, copy };
+  }
+}).use(ElementPlus).mount('#app');
+</script>
+</body>
+</html>
