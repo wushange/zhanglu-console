@@ -22,21 +22,23 @@ app.post('/api/generate-license', (req, res) => {
 app.post('/api/ping', (req, res) => {
   const { host } = req.body || {};
   if (!host) return res.json({ success: false, error: '缺少 host' });
+  let done = false;
+  const reply = (ok, data) => { if (done) return; done = true; res.json({ success: ok, data }); };
 
   // 优先 HTTP 检测
   const https = require('https');
-  const req_ = https.get(`https://${host}/health`, { timeout: 5000 }, (r) => {
-    res.json({ success: true, data: { status: '✅ 正常', time: `HTTP ${r.statusCode}` } });
+  const hreq = https.get(`https://${host}/health`, { timeout: 5000 }, (r) => {
+    reply(true, { status: '✅ 正常', time: `HTTP ${r.statusCode}` });
   });
-  req_.on('timeout', () => { req_.destroy(); httpFallback(host, res); });
-  req_.on('error', () => httpFallback(host, res));
+  hreq.on('timeout', () => { hreq.destroy(); pingFallback(host, reply); });
+  hreq.on('error', () => pingFallback(host, reply));
 });
 
-function httpFallback(host, res) {
-  exec(`ping -c 1 -t 5 ${host}`, { timeout: 6000 }, (err, stdout) => {
-    if (err) return res.json({ success: false, error: 'ping 不通' });
+function pingFallback(host, reply) {
+  require('child_process').exec(`ping -c 1 -t 5 ${host.replace(/[^a-zA-Z0-9.-]/g,'')}`, { timeout: 6000 }, (err, stdout) => {
+    if (err) return reply(false, 'ping 不通');
     const line = stdout.split('\n').find(l => l.includes('time=') || l.includes('time<'));
-    res.json({ success: true, data: { status: '✅ 连通', time: (line || '').trim() } });
+    reply(true, { status: '✅ 连通', time: (line || '').trim() });
   });
 }
 
