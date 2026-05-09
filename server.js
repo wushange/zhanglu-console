@@ -48,13 +48,18 @@ app.all('/api/lujian/*', (req, res) => {
     port: 443,
     path: target,
     method: req.method,
-    headers: { ...req.headers, host: 'lujian.zhanglu.tech' },
+    headers: { 'content-type': 'application/json' },
   };
+  if (req.method === 'POST' && req.body) options.headers['content-type'] = 'application/json';
   const proxy = require('https').request(options, (proxyRes) => {
     let body = '';
     proxyRes.on('data', c => body += c);
     proxyRes.on('end', () => {
-      res.status(proxyRes.statusCode).json(JSON.parse(body));
+      try {
+        res.status(proxyRes.statusCode).json(JSON.parse(body));
+      } catch {
+        res.status(proxyRes.statusCode).send(body);
+      }
     });
   });
   proxy.on('error', () => res.status(502).json({ success: false, error: '代理失败' }));
